@@ -5,7 +5,7 @@
  * 
  * All you have to do is place **FESStart.js** in the folder that you want it to be setup in and run `Node FESStart.js` in a terminal and it will set it all up for you :)
  */
-let HoverExplanation  = "Hover to see tooltip";
+let HoverExplanation = "Hover to see tooltip";
 
 /** The **os** library */
 const os = require("os");
@@ -53,9 +53,9 @@ else { console.log('No known package managers are installed, please install Bun 
                     writeFileSync(join(__dirname, `src/public_html`, page.fileName), file);
                 }
             }));
-            createNewSubdomain({ name: "panel", useAdminPage: true, skeleton: true}).then(() => { console.log(`Setup is complete`); StartService(); }).catch(Error => { console.log(Error); process.exit(1); }); //? Creates a example subdomain called "panel" with the admin page and skeleton, then starts the server, if there was an error, it logs the error and closes the server.
+            createNewSubdomain({ name: "panel", useAdminPage: true, skeleton: true }).then(() => { console.log(`Setup is complete`); StartService(); }).catch(Error => { console.log(Error); process.exit(1); }); //? Creates a example subdomain called "panel" with the admin page and skeleton, then starts the server, if there was an error, it logs the error and closes the server.
         });
-    } else StartService() ;//? Else if it has been generated, then we just start the server service.
+    } else StartService();//? Else if it has been generated, then we just start the server service.
 })();
 
 /**
@@ -65,7 +65,7 @@ else { console.log('No known package managers are installed, please install Bun 
 function StartService() {
     /**FlaggedAPI, used to log stuff */
     log = require(`flaggedapi`).log;
-    log(`Starting Server Service`, { bold: true, italic: true, color: `0f0`});
+    log(`Starting Server Service`, { bold: true, italic: true, color: `0f0` });
     /**The **Express.js** library*/
     const express = require(`express`);
     /**The server */
@@ -128,6 +128,28 @@ function StartService() {
     /**@type {ess} */
     let ess = JSON.parse(readFileSync(`./src/ExpressServerSettings/config.json`));
 
+    Server.use((req, res, next) => {
+        const origin = req.headers.origin;
+        let allowed = false;
+
+        if (origin) {
+            try {
+                const originURL = new URL(origin);
+                allowed = originURL.protocol === "https:" && ( originURL.hostname === ess.domain || originURL.hostname.endsWith(`.${ess.domain}`) );
+            } catch { allowed = false; }
+        }
+
+        if (allowed) {
+            res.setHeader("Access-Control-Allow-Origin", origin);
+            res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            res.setHeader( "Access-Control-Allow-Headers", "Content-Type, Authorization");
+            res.setHeader("Access-Control-Allow-Credentials", "true");
+            res.vary("Origin");
+        }
+        if (req.method === "OPTIONS") { return res.sendStatus(204); }
+        next();
+    });
+
     Server.use(cookieParser());
     Server.use(express.json());
 
@@ -138,7 +160,7 @@ function StartService() {
         let Import = require(join(__dirname, `src/subdomains/${subdomain}/index.js`)).default;
         Server.use(vhost(`${subdomain}.${ess.domain}`, Import));
     });
-    
+
     Server.use((err, req, res, next) => { if (err instanceof SyntaxError && err.status === 400 && 'body' in err) return res.status(400).json({ errorTitle: "Invalid JSON body sent to the server", description: err.message, HTTP_Status: 400 }); });
 
     Server.use((req, res) => { //? Listens for any calls to the server.
@@ -168,15 +190,15 @@ function StartService() {
                     let HTTP_Status = HTTP_StatusType(errorTitle, description);
                     if (HTTP_Status.page && !errorTitle) stat(HTTP_Status.payload.path, (err, status) => {
                         if (err) {
-                            if(!status.isFile()) {
+                            if (!status.isFile()) {
                                 log(`The page for Status Code ${HTTP_Status.payload.HTTP_Status} could not be found. Make sure it exist at the path in the config.\nThis could also be coming from one of the subdomains.`, { type: `error` });
-                                return res.status(404).json({ errorTitle: `Missing HTTP Status Code page for HTTP Status Code: ${HTTP_Status.payload.HTTP_Status}`, description: `Wow... The ${HTTP_Status.payload.HTTP_Status} error page couldn't be found. Along with that issue, the origin HTTP Status Code is: ${HTTP_StatusCode}. Description of issue: ${HTTP_Status.payload.description ? HTTP_Status.payload.description : `NO DESCRIPTION PROVIDED`}`, HTTP_Status: 404 } );
+                                return res.status(404).json({ errorTitle: `Missing HTTP Status Code page for HTTP Status Code: ${HTTP_Status.payload.HTTP_Status}`, description: `Wow... The ${HTTP_Status.payload.HTTP_Status} error page couldn't be found. Along with that issue, the origin HTTP Status Code is: ${HTTP_StatusCode}. Description of issue: ${HTTP_Status.payload.description ? HTTP_Status.payload.description : `NO DESCRIPTION PROVIDED`}`, HTTP_Status: 404 });
                             } else return res.status(404).sendFile(join(__dirname, `src/public_html`, ess.errorPage));
                         } else return res.status(HTTP_StatusCode).sendFile(HTTP_Status.payload.path);
                     });
-                    else res.status(HTTP_Status.payload.HTTP_Status).json({ errorTitle: HTTP_Status.payload.errorTitle, description: HTTP_Status.payload.description, HTTP_Status: HTTP_Status.payload.HTTP_Status }) ;
+                    else res.status(HTTP_Status.payload.HTTP_Status).json({ errorTitle: HTTP_Status.payload.errorTitle, description: HTTP_Status.payload.description, HTTP_Status: HTTP_Status.payload.HTTP_Status });
                 } catch (error) {
-                    log(`There was an error while trying to generate a Error Response with responseType[]()`, { type: `error`});
+                    log(`There was an error while trying to generate a Error Response with responseType[]()`, { type: `error` });
                     console.error(error);
                     res.status(500).json({ errorTitle: `Unknown Internal Server Error`, description: `There was an Unknown Internal Server Error`, HTTP_Status: 500 });
                 }
@@ -203,14 +225,14 @@ function StartService() {
                 function HTTP_StatusType(title, description) {
                     let filePath = join(__dirname, `src/public_html`);
                     switch (HTTP_StatusCode) {
-                        case 400: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 400 - Bad Request`, description: description ? description : `Common issues are an error in the URL, check your URL and try again`, HTTP_Status: 400}};
-                        case 401: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 401 - Unauthorized`, description: description ? description : `The request did not provide authorization information`, HTTP_Status: 401}};
+                        case 400: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 400 - Bad Request`, description: description ? description : `Common issues are an error in the URL, check your URL and try again`, HTTP_Status: 400 } };
+                        case 401: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 401 - Unauthorized`, description: description ? description : `The request did not provide authorization information`, HTTP_Status: 401 } };
                         case 403: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 403 - Forbidden`, description: description ? description : `You don't have access to this resource.`, HTTP_Status: 403 } };
-                        case 404: return { page: true, payload: { path: join(filePath, ess.HTTPStatusCode_404), errorTitle: title ? title : `HTTP Status Code 404 - Not Found`, description: description ? description : `The resource does not exist at this URL`, HTTP_Status: 404 }};
-                        case 405: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 405 - Method Not Allowed`, description: description ? description : `The method that was used was not allowed`, HTTP_Status: 405 }};
-                        case 409: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 409 - Conflict`, description: description ? description : `There was a conflict with the current state of the server/file`, HTTP_Status: 409 }};
-                        case 418: return { page: false, payload: { path: undefined, errorTitle: title ? title : `I'm stoopid :P (I'm a Teapot)`, description: description ? description : `All server requests are ignored due to being in Lockdown`, HTTP_Status: 418 }};
-                        case 500: return { page: true, payload: { path: join(filePath, ess.HTTPStatusCode_500), errorTitle: title ? title : `HTTP Status Code 500 - Internal Server Error`, description: description ? description : `The Server had an unknown internal error`, HTTP_Status: 500 }};
+                        case 404: return { page: true, payload: { path: join(filePath, ess.HTTPStatusCode_404), errorTitle: title ? title : `HTTP Status Code 404 - Not Found`, description: description ? description : `The resource does not exist at this URL`, HTTP_Status: 404 } };
+                        case 405: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 405 - Method Not Allowed`, description: description ? description : `The method that was used was not allowed`, HTTP_Status: 405 } };
+                        case 409: return { page: false, payload: { path: undefined, errorTitle: title ? title : `HTTP Status Code 409 - Conflict`, description: description ? description : `There was a conflict with the current state of the server/file`, HTTP_Status: 409 } };
+                        case 418: return { page: false, payload: { path: undefined, errorTitle: title ? title : `I'm stoopid :P (I'm a Teapot)`, description: description ? description : `All server requests are ignored due to being in Lockdown`, HTTP_Status: 418 } };
+                        case 500: return { page: true, payload: { path: join(filePath, ess.HTTPStatusCode_500), errorTitle: title ? title : `HTTP Status Code 500 - Internal Server Error`, description: description ? description : `The Server had an unknown internal error`, HTTP_Status: 500 } };
                         default: break;
                     }
                 }
@@ -243,15 +265,16 @@ function StartService() {
 
         if (req.method == `POST`) {
             if (!req.body) return responseType[`Error`](400, `No Body`, `The request did not include a body.`);
+            if (!req.body.plugin && !req.body.payload) return responseType[`Error`](400, `No Plugin or Payload`, `The request did not include a plugin or payload. Please visit https://fes.flagen.co/docs/post_requests for more information.`);
             if (!req.body.plugin) return responseType[`Error`](400, `No Plugin`, `The request did not include a plugin.`);
-            if (!req.body.payload) return responseType[`Error`](400, `No Payload`, `The request did not include a payload.`);
+            if (!Object.prototype.hasOwnProperty.call(req.body, "payload")) return responseType[`Error`](400, `No Payload`, `The request did not include a payload.`);
             const plugins = readdirSync(join(__dirname, `src/plugins`));
             if (plugins.includes(req.body.plugin + `.js`)) {
                 let plugin = eval(readFileSync(join(__dirname, `src/plugins`, req.body.plugin + `.js`), `utf-8`));
                 if (!plugin.enabled) return responseType[`Error`](403, `Plugin Disabled`, `The requested plugin is disabled.`);
                 plugin.run({ log, callPlugin, req }, req.body.payload).then(pluginResponse => responseType[`Success`](200, pluginResponse)).catch((Error) => {
                     if (!Error?.status) {
-                        log(`at ${plugin.author}.${plugin.name}`, { type: `error`});
+                        log(`at ${plugin.author}.${plugin.name}`, { type: `error` });
                         console.error(Error);
                     } else responseType[`Error`](Error.status, `HTTP Status ${Error.status} on Plugin: ${req.body.plugin}`, Error.message);
                 });
@@ -262,13 +285,13 @@ function StartService() {
                 //TODO: Future Fix #2:  make a check to FES.database to see whether a user can access the private links.
                 if (!e) privateURL = JSON.parse(readFileSync(join(__dirname, `src/public_html`, `private.json`)));
                 if (!e && req.path == privateURL.find((url) => url == req.path)) return responseType[`Error`](403, `URL is Private`, `The URL is private and you don't have access to it`); //? If the file is private and someone tries to access it, it will block the client and throw a 403.
-                
+
                 //TODO: Future Fix #3: Find a better way to handle the favicon request
                 if (req.path == `/favicon.ico`) { //? Browsers will make a url request for a favicon, so this allows you to decide whether you wish to give a favicon via a url request.
                     //[TheFlagen430297] It is recommended to set your favicon in your HTML code.
                     //[TheFlagen430297] But, you can change this in "./src/ExpressServerSettings/config.json"
                     //[TheFlagen430297] If you use this method, you need to have a image file called "favicon.ico" in "./src/public_html" and in any subdomains.
-                    if (ess.useFaviconRequest) return stat(join(__dirname, `/src/public_html`, `favicon.ico`), (Error) => Error && Error.code === `ENOENT` ? responseType[`Error`](404, `Favicon Not Found`, `Ohh okay, odd... The favicon.ico couldn't be found.`) : Error ? ( responseType[`Error`](500, `Internal Server Error`, `There was an internal server error fetching the favicon`), log(`There was a Internal Server Error while fetching the favicon.`, { type: `warning`}), console.log(Error) ) : responseType[`Success`](200, join(__dirname, `src/public_html`, `favicon.ico`))); // Checks to see if the server is using the favicon request, if so, it will check if the favicon exist, if not, it will throw a 404, if there was an error, it will handle the error, if it exist, it will send the file.
+                    if (ess.useFaviconRequest) return stat(join(__dirname, `/src/public_html`, `favicon.ico`), (Error) => Error && Error.code === `ENOENT` ? responseType[`Error`](404, `Favicon Not Found`, `Ohh okay, odd... The favicon.ico couldn't be found.`) : Error ? (responseType[`Error`](500, `Internal Server Error`, `There was an internal server error fetching the favicon`), log(`There was a Internal Server Error while fetching the favicon.`, { type: `warning` }), console.log(Error)) : responseType[`Success`](200, join(__dirname, `src/public_html`, `favicon.ico`))); // Checks to see if the server is using the favicon request, if so, it will check if the favicon exist, if not, it will throw a 404, if there was an error, it will handle the error, if it exist, it will send the file.
                     responseType[`Error`](405, `Query Favicon Disabled`, `Querying /favicon.ico is disabled on this server`); //If the favicon request method is disabled, the server will send a 405.
                 } else if (req.path == `/controls`) {
 
@@ -280,7 +303,7 @@ function StartService() {
                         if (Object.keys(query).length == 0) return responseType[`Error`](400, `No Params Passed`, `The request did not include any params. (Can't do anything if you don't tell me what to do lol)`);
                         let { kill } = require(join(__dirname, `/src/public_html`, `controls.js`));
                         stat(join(__dirname, `src/public_html`, `users.json`), (Error) => {
-                            if (Error) return Error.code === `ENOENT` ? responseType[`Error`](404, `User.json Not Found`, `The users.json file could not be found`) : ( responseType[`Error`](500, `Internal Server Error`, `There was an internal server error fetching the users.json file`), log(`There was a Internal Server Error while fetching the users.json file`, { type: `warning` }), console.log(Error) ); // If the users.json does not exist, throw a 404, if it was another error, throw a 500.
+                            if (Error) return Error.code === `ENOENT` ? responseType[`Error`](404, `User.json Not Found`, `The users.json file could not be found`) : (responseType[`Error`](500, `Internal Server Error`, `There was an internal server error fetching the users.json file`), log(`There was a Internal Server Error while fetching the users.json file`, { type: `warning` }), console.log(Error)); // If the users.json does not exist, throw a 404, if it was another error, throw a 500.
                             let users = JSON.parse(readFileSync(join(__dirname, `user.json`)));
                             if (query.type === `kill`) {
                                 if (!Object.keys(query).includes(`oauth`)) return responseType[`Error`](401, `Missing oauth param`, `You did not provide the oauth param`); //If the client did not provide a oauth param, throw a 401.
@@ -312,9 +335,9 @@ function StartService() {
 
                     stat(filePath, (Error) => {
                         if (Error) {
-                            if (separator && !hasFileExtensionRegex.exec(req.path)?.[3]) return responseType[`Error`](400, `Missing File Extension`,  `The URL ended with '.' which is invalid. You need to either provide a file extension or remove the '.'`);
+                            if (separator && !hasFileExtensionRegex.exec(req.path)?.[3]) return responseType[`Error`](400, `Missing File Extension`, `The URL ended with '.' which is invalid. You need to either provide a file extension or remove the '.'`);
                             if (Error && Error.code === "ENOENT") return responseType[`Error`](404);
-                            return ( responseType[`Error`](500), console.log(Error));
+                            return (responseType[`Error`](500), console.log(Error));
                         }
                         responseType[`Success`](200, filePath);
                     });
@@ -329,16 +352,16 @@ function StartService() {
         createServer(Server).listen(openPort)
             .on(`listening`, () => { //? Creates the server and opens it.
                 log(`IP Settings\nMachine's IP Address: ${getMachineIP()}\nSet IP Address: ${ess.ip || "Not Set | Using Machine's IP"}`, { italic: true, type: `info` });
-                if (ess.lockdown) log(`The server is in lockdown!\nAll requests are ignored and status 418 is sent back.\nThis can only be changed in the config.json!`, { bold: true, type: `error`, color: `f00`});
-                
+                if (ess.lockdown) log(`The server is in lockdown!\nAll requests are ignored and status 418 is sent back.\nThis can only be changed in the config.json!`, { bold: true, type: `error`, color: `f00` });
+
                 /**The address of the server */
                 let address = `${ess.domain}${openPort != 80 ? `:${openPort}/` : "/"}`;
 
-                log(`Server opened at: http://${address}`, { bold: true, italic: true, type: "success", color: `0c0`});
-                subdomainList.forEach(subdomain => log(`Subdomain: http://${subdomain}.${address}`, { italic: true, color: `0c0`}));
-                if (ess.domain == "localhost") log(`The domain is set to "localhost", you won't be able to use domains if this server is being broadcasted to the internet.\nIn order to use domains, you must edit the domain property to "YourDomain.com" in the config!`, { bold:true, italic:true, type:`warning` });
+                log(`Server opened at: http://${address}`, { bold: true, italic: true, type: "success", color: `0c0` });
+                subdomainList.forEach(subdomain => log(`Subdomain: http://${subdomain}.${address}`, { italic: true, color: `0c0` }));
+                if (ess.domain == "localhost") log(`The domain is set to "localhost", you won't be able to use domains if this server is being broadcasted to the internet.\nIn order to use domains, you must edit the domain property to "YourDomain.com" in the config!`, { bold: true, italic: true, type: `warning` });
             })
-            .on(`error`, (Error => { log(`There was an Error starting the server`, { type: `error` } ); console.log(Error); process.exit(1); }));
+            .on(`error`, (Error => { log(`There was an Error starting the server`, { type: `error` }); console.log(Error); process.exit(1); }));
     }).catch(Error => { log(Error, { type: `error` }); process.exit(1); }); //? If there was an error searching for an open port, it will throw an error.
 
     /**
@@ -355,7 +378,7 @@ function StartService() {
      * @returns { Promise<string>|void}
      */
     function FindOpenPort(ip) {
-        return new Promise((resolve , reject) => {
+        return new Promise((resolve, reject) => {
             fetch(`http://${ess.proxy_ip}/status`).then(res => res.json()).then(data => {
                 if (data.status === 200 && data.type === `FES Proxy`) {
                     fetch(`http://${ess.proxy_ip}/assign?domain=${ess.domain}${ess.setPort ? `&port=${ess.setPort}` : ``}&serverInternalIP=${getMachineIP()}`).then(res => res.json()).then(data => {
@@ -428,10 +451,10 @@ async function createNewSubdomain(options) {
     }
 
     await Promise.all(addedFiles.map(async (element) => {
-            const res = await fetch(element.link);
-            const data = await res.text();
-            writeFileSync(join(__dirname, `src/subdomains`, options.name, element.fileName), data);
-        })
+        const res = await fetch(element.link);
+        const data = await res.text();
+        writeFileSync(join(__dirname, `src/subdomains`, options.name, element.fileName), data);
+    })
     );
 
     return { status: 200, message: `Created subdomain successfully` };
@@ -439,14 +462,14 @@ async function createNewSubdomain(options) {
 
 async function loadAllPlugins(exposed, payload) {
     stat(join(__dirname, `src/plugins`), (e) => {
-        if (e) { mkdirSync(join(__dirname, `src/plugins`)); log(`UPDATED\nThis server now includes plugins!\nPlugins can be used to run code alongside the server\nRead the documentation on the GitHub Repo to create your own`, { bold: true, type: `success` });}
-        let plugins = readdirSync(join(__dirname, `src/plugins`), { withFileTypes: true});
-        if (!plugins.length) return log(`There are no plugins to load`, { italic: true, type: "info", color: `ff2`});
+        if (e) { mkdirSync(join(__dirname, `src/plugins`)); log(`UPDATED\nThis server now includes plugins!\nPlugins can be used to run code alongside the server\nRead the documentation on the GitHub Repo to create your own`, { bold: true, type: `success` }); }
+        let plugins = readdirSync(join(__dirname, `src/plugins`), { withFileTypes: true });
+        if (!plugins.length) return log(`There are no plugins to load`, { italic: true, type: "info", color: `ff2` });
         plugins.forEach(pluginFile => {
             if (pluginFile.isFile()) {
                 const plugin = require(join(__dirname, `src/plugins`, pluginFile.name));
-                if (plugin.enabled) { log(`Loading Plugin: "${plugin.name}" by ${plugin.author} (${plugin.author}.${plugin.name}.js v${plugin.version})`, { italic: true }); plugin.run(exposed, payload).then(() => {}).catch(Error => log(`There was an error starting the plugin: ${plugin.name}. The error is: ${Error}`, { type: `error` })); } 
-                else log(`The plugin: ${plugin.name}, is disabled and was not loaded`, { italic: true, type: "info", color: `a00`});
+                if (plugin.enabled) { log(`Loading Plugin: "${plugin.name}" by ${plugin.author} (${plugin.author}.${plugin.name}.js v${plugin.version})`, { italic: true }); plugin.run(exposed, payload).then(() => { }).catch(Error => log(`There was an error starting the plugin: ${plugin.name}. The error is: ${Error}`, { type: `error` })); }
+                else log(`The plugin: ${plugin.name}, is disabled and was not loaded`, { italic: true, type: "info", color: `a00` });
             }
         });
     });
@@ -459,10 +482,10 @@ async function callPlugin(name, exposed, payload) {
         if (!existsSync(pluginPath)) throw { status: 404, message: `Plugin not found` };
         const plugin = require(pluginPath);
         if (!plugin.enabled) throw { status: 403, message: `Plugin is disabled` };
-        let result = await plugin.run(exposed, payload).then(response => response).catch(Error => { throw { status: 500, message: `There was an error running the plugin. The error is: ${Error}` } ;});
+        let result = await plugin.run(exposed, payload).then(response => response).catch(Error => { throw { status: 500, message: `There was an error running ${payload?.internalInfo?.plugin ? payload?.internalInfo?.plugin : "an untracked plugin, please pass (internalInfo.plugin) in your payload to know which plugin failed in the chain"}. The error is: ${Error}` }; });
         return result;
     } catch (error) {
-        log(`Error calling plugin: ${error.message}`, { type: `error` });
+        console.error(`Error calling ${name}: ${error.message}`);
     }
 }
 
