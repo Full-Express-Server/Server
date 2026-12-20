@@ -79,7 +79,6 @@ function StartService() {
     /**The **cookieParser** library*/
     const cookieParser = require('cookie-parser');
     let subdomainList = [];
-    loadAllPlugins({ log, callPlugin }, { firstStart: true }); //? Runs the plugins function, which loads all the plugins in the "./src/plugins" folder and runs them on server start.
 
     /**
      * ### Express Server Settings (ess)
@@ -126,18 +125,17 @@ function StartService() {
      * Defaults to **false**, can be changed in `./src/ExpressServerSettings/config.json`
      */
     /**@type {ess} */
-    let ess = JSON.parse(readFileSync(`./src/ExpressServerSettings/config.json`));
+    let ess = require(join(__dirname, `src/ExpressServerSettings`, `config.json`));
 
+    loadAllPlugins({ log, callPlugin, ess }, { firstStart: true }); //? Runs the plugins function, which loads all the plugins in the "./src/plugins" folder and runs them on server start.
     Server.use((req, res, next) => {
         const origin = req.headers.origin;
         let allowed = false;
 
-        if (origin) {
-            try {
-                const originURL = new URL(origin);
-                allowed = originURL.protocol === "https:" && ( originURL.hostname === ess.domain || originURL.hostname.endsWith(`.${ess.domain}`) );
-            } catch { allowed = false; }
-        }
+        if (origin) try {
+            const originURL = new URL(origin);
+            allowed = originURL.protocol === "https:" && ( originURL.hostname === ess.domain || originURL.hostname.endsWith(`.${ess.domain}`) );
+        } catch { allowed = false; }
 
         if (allowed) {
             res.setHeader("Access-Control-Allow-Origin", origin);
@@ -164,7 +162,7 @@ function StartService() {
     Server.use((err, req, res, next) => { if (err instanceof SyntaxError && err.status === 400 && 'body' in err) return res.status(400).json({ errorTitle: "Invalid JSON body sent to the server", description: err.message, HTTP_Status: 400 }); });
 
     Server.use((req, res) => { //? Listens for any calls to the server.
-        ess = JSON.parse(readFileSync(join(__dirname, `src/ExpressServerSettings`, `config.json`)));
+        ess = require(join(__dirname, `src/ExpressServerSettings`, `config.json`));
 
         /**
          * ### ```responseType[type](data)```
@@ -190,7 +188,7 @@ function StartService() {
                     let HTTP_Status = HTTP_StatusType(errorTitle, description);
                     if (HTTP_Status.page && !errorTitle) stat(HTTP_Status.payload.path, (err, status) => {
                         if (err) {
-                            if (!status.isFile()) {
+                            if (!status?.isFile()) {
                                 log(`The page for Status Code ${HTTP_Status.payload.HTTP_Status} could not be found. Make sure it exist at the path in the config.\nThis could also be coming from one of the subdomains.`, { type: `error` });
                                 return res.status(404).json({ errorTitle: `Missing HTTP Status Code page for HTTP Status Code: ${HTTP_Status.payload.HTTP_Status}`, description: `Wow... The ${HTTP_Status.payload.HTTP_Status} error page couldn't be found. Along with that issue, the origin HTTP Status Code is: ${HTTP_StatusCode}. Description of issue: ${HTTP_Status.payload.description ? HTTP_Status.payload.description : `NO DESCRIPTION PROVIDED`}`, HTTP_Status: 404 });
                             } else return res.status(404).sendFile(join(__dirname, `src/public_html`, ess.errorPage));
@@ -214,7 +212,7 @@ function StartService() {
                  * @property { Boolean } page Weather there is a default page for the error or not.
                  * @property { ErrorPayload } payload The information of the error.
                  * 
-                 * @typedef { Object} ErrorPayload - The payload that comes when an error code matches a given set of codes.
+                 * @typedef { Object } ErrorPayload - The payload that comes when an error code matches a given set of codes.
                  * @property { String | undefined } [ errorTitle ] The **Title** for the error, will default if not set.
                  * @property { String | undefined } [ description ] The **Description** for the error, will default if not set.
                  * @property { String | undefined } [ HTTP_Status ] The HTTP Status.
@@ -264,15 +262,15 @@ function StartService() {
         }
 
         if (req.method == `POST`) {
-            if (!req.body) return responseType[`Error`](400, `No Body`, `The request did not include a body.`);
+            if (!req.body) {responseType[`Error`](400, `No Body`, `The Request body that was sent is empty: "${JSON.stringify(req.body)}"`); log(`The Request body that was sent from ${req.ip} is empty: "${JSON.stringify(req.body)}"`); return; }
             if (!req.body.plugin && !req.body.payload) return responseType[`Error`](400, `No Plugin or Payload`, `The request did not include a plugin or payload. Please visit https://fes.flagen.co/docs/post_requests for more information.`);
             if (!req.body.plugin) return responseType[`Error`](400, `No Plugin`, `The request did not include a plugin.`);
             if (!Object.prototype.hasOwnProperty.call(req.body, "payload")) return responseType[`Error`](400, `No Payload`, `The request did not include a payload.`);
             const plugins = readdirSync(join(__dirname, `src/plugins`));
             if (plugins.includes(req.body.plugin + `.js`)) {
-                let plugin = eval(readFileSync(join(__dirname, `src/plugins`, req.body.plugin + `.js`), `utf-8`));
+               const plugin = require(join(__dirname, `src/plugins`, req.body.plugin + `.js`));
                 if (!plugin.enabled) return responseType[`Error`](403, `Plugin Disabled`, `The requested plugin is disabled.`);
-                plugin.run({ log, callPlugin, req }, req.body.payload).then(pluginResponse => responseType[`Success`](200, pluginResponse)).catch((Error) => {
+                plugin.run({ log, callPlugin, req, ess }, req.body.payload).then(pluginResponse => responseType[`Success`](200, pluginResponse)).catch((Error) => {
                     if (!Error?.status) {
                         log(`at ${plugin.author}.${plugin.name}`, { type: `error` });
                         console.error(Error);
@@ -489,15 +487,27 @@ async function callPlugin(name, exposed, payload) {
     }
 }
 
-async function downloadPlugin(plugin) {
+async function downloadPlugin(plugin, seen = new Set()) {
+    if (typeof plugin !== "string" || !/^[\w.-]+$/.test(plugin)) throw new Error("Invalid plugin name");
+    if (seen.has(plugin)) return;
+    seen.add(plugin);
+
     const plugin_file_fetch = await fetch(`https://raw.githubusercontent.com/Full-Express-Server/Plugins/refs/heads/main/${plugin}.js`);
+    if (!plugin_file_fetch.ok) throw new Error(`Failed to download ${plugin}: HTTP ${plugin_file_fetch.status}`);
+
     const pluginContent = await plugin_file_fetch.text();
-    let pluginData = eval(pluginContent);
-    pluginData.dependencies.forEach(async Dependency => {
+    const pluginPath = join(__dirname, `src/plugins`, `${plugin}.js`);
+
+    writeFileSync(pluginPath, pluginContent);
+
+    delete require.cache[require.resolve(pluginPath)];
+
+    const pluginData = require(pluginPath);
+
+    for (const Dependency of pluginData.dependencies ?? []) {
+        await downloadPlugin(Dependency, seen);
         console.log(`Plugin ${plugin} downloaded a dependency: ${Dependency}`);
-        await downloadPlugin(Dependency);
-    });
-    writeFileSync(join(__dirname, `src/plugins`, `${plugin}.js`), pluginContent);
+    }
 }
 
 function getMachineIP() {
@@ -512,4 +522,4 @@ function getMachineIP() {
     return "127.0.0.1";
 }
 
-module.exports = { createNewSubdomain, downloadPlugin, callPlugin };
+module.exports = { createNewSubdomain, downloadPlugin, callPlugin, getMachineIP };
